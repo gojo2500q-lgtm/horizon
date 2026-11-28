@@ -1,0 +1,59 @@
+name: Unity Android build
+
+on:
+  workflow_dispatch:
+    inputs:
+      unityVersion:
+        description: Unity editor version used by the project
+        required: true
+        default: '6000.0.0f1'
+      projectPath:
+        description: Unity project directory
+        required: true
+        default: unity
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    # GitHub-hosted Windows runners are temporary build machines, not remote desktops.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check for a Unity project
+        id: project
+        shell: pwsh
+        run: |
+          $projectPath = '${{ inputs.projectPath || '' }}'
+          if ([string]::IsNullOrWhiteSpace($projectPath)) { $projectPath = 'unity' }
+          if (-not (Test-Path "$projectPath/ProjectSettings/ProjectVersion.txt")) {
+            Write-Error "No Unity project found at '$projectPath'. Add a Unity project there before running this workflow."
+          }
+          "projectPath=$projectPath" >> $env:GITHUB_OUTPUT
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          targetPlatform: Android
+          unityVersion: ${{ inputs.unityVersion || '6000.0.0f1' }}
+          projectPath: ${{ steps.project.outputs.projectPath }}
+          buildMethod: BuildScript.BuildAndroid
+          customParameters: -nographics -quit
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: '**/*.apk'
+          if-no-files-found: error
